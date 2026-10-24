@@ -30,6 +30,9 @@ typedef enum _READDRIVER_OPERATION {
 /* Max freeze slots the driver can maintain simultaneously. */
 #define READDRIVER_MAX_FREEZE_SLOTS 16
 
+/* Max byte range the Scan operation may request (256 MiB). */
+#define READDRIVER_MAX_SCAN_SIZE 0x10000000ULL
+
 /* Silent mode: suppress driver logging (bit 0 of Reserved1). */
 #define READDRIVER_FLAG_SILENT 0x0000000000000001UL
 
