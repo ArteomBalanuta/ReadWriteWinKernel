@@ -139,6 +139,11 @@ BOOL ParseRequestArguments(int argc, char* argv[], READDRIVER_REQUEST* request)
             fputs(CONTROLLER_PARSE_ERROR, stderr);
             return FALSE;
         }
+        if (argc > 9) {
+            fputs("The freeze command supports at most four addresses.\n", stderr);
+            PrintUsage();
+            return FALSE;
+        }
 
         return TRUE;
     }
