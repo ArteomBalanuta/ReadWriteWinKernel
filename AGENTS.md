@@ -149,7 +149,9 @@ The repo root also contains binary/reference artifacts that are not part of the 
 - The `unload` command / GUI button removes the global DOS symbolic link, stops background freeze work, and causes existing handles to receive delete-pending style failures. It is not a true forced kernel driver-object unload.
 - The driver writes diagnostic logs to `C:\dummy_logs.txt` and `C:\dummy_conversion_logs.txt`.
 - The C# client launches the WinForms GUI when started without arguments.
-- The CLI/transport layers now support operations `0` through `8`, including read, scan, batch-read, read-with-protect, and read-as-hex paths.
+- The CLI/transport layers now support operations `0` through `11`, including read, scan, batch-read, read-with-protect, read-as-hex, unload, freeze-write, and unfreeze paths.
+- Scan range sizes above `READDRIVER_MAX_SCAN_SIZE` (256 MiB, defined in `protocol.h`) are rejected by the driver and the C# client.
+- `read-with-protect` (operation 7) currently behaves as a plain read; it does not change page protections in the current implementation.
 - The C# client and native controller both support:
   - standard 6-argument request form
   - 5-argument write-integer shortcut ending in operation `5`

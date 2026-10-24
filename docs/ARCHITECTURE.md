@@ -212,7 +212,7 @@ Current protocol caveats:
 
 - `SourceProcessId`: process to scan
 - `SourceAddress`: scan start address
-- `TargetProcessId`: scan range size
+- `TargetProcessId`: scan range size (capped at `READDRIVER_MAX_SCAN_SIZE`, 256 MiB)
 - `TargetAddress`: byte pattern packed into the low 8 bytes
 - `Size`: pattern length in bytes (`1`-`8`)
 - return value: first matched address as `ULONGLONG`
@@ -251,7 +251,7 @@ Current protocol caveats:
 - `SourceProcessId`: process to read
 - `SourceAddress`: address to read
 - `Size`: byte count
-- behavior: temporarily sets `PAGE_EXECUTE_READWRITE`, reads bytes, then restores the original protection
+- behavior: currently identical to the plain `Read` operation — the implementation does not call `ZwProtectVirtualMemory` and never populates `originalProtection`; a future change is expected to add the protect/read/restore sequence
 - return value: raw bytes copied back into the IOCTL response buffer
 
 ### ReadHex

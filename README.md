@@ -13,7 +13,7 @@ This repo is best treated as a local development and research workspace. It incl
 
 The workspace is now prepared to open in Visual Studio 2026. Driver builds still require a matching WDK task assembly for the MSBuild version you use.
 
-The current protocol includes copy, read, scan, protect, patch, write-integer, batch-read, read-with-protect, and read-as-hex operations. The shared request still uses one fixed-width struct, so operation-specific field meanings are documented in [docs/ARCHITECTURE.md](/G:/workspace/projects/readDriver/docs/ARCHITECTURE.md).
+The current protocol includes copy, read, scan, protect, patch, write-integer, batch-read, read-with-protect, read-as-hex, unload, freeze-write, and unfreeze operations (0 through 11). The shared request still uses one fixed-width struct, so operation-specific field meanings are documented in [docs/ARCHITECTURE.md](/G:/workspace/projects/readDriver/docs/ARCHITECTURE.md). Scan ranges are capped at `READDRIVER_MAX_SCAN_SIZE` (256 MiB).
 
 The root solution also now includes a managed regression-test project in [client.Tests](/G:/workspace/projects/readDriver/client.Tests).
 

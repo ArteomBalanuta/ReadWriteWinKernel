@@ -138,6 +138,9 @@ The shared enum currently defines:
 - `ReadDriverOperationBatchRead = 6`
 - `ReadDriverOperationReadWithProtect = 7`
 - `ReadDriverOperationReadHex = 8`
+- `ReadDriverOperationUnload = 9`
+- `ReadDriverOperationFreezeWrite = 10`
+- `ReadDriverOperationUnfreeze = 11`
 
 Not every declared value is necessarily handled in the same way by every module. The authoritative implementation is the driver dispatch path in [dispatch.c](/G:/workspace/projects/readDriver/dummy/dispatch.c).
 
@@ -147,6 +150,8 @@ Current caveats worth knowing:
 - `ReadDriverOperationBatchRead = 6` currently gathers addresses from `SourceAddress`, `TargetProcessId`, `TargetAddress`, `Reserved2`, and `Reserved3`.
 - read-style operations return data through the same fixed-width buffered IOCTL system buffer, so the current response budget is effectively one `READDRIVER_REQUEST` struct.
 - `ReadDriverOperationReadHex = 8` is additionally limited by its `size * 3 + 1` string expansion, so the current request layout only leaves room for a short hex string response.
+- `Scan` range sizes above `READDRIVER_MAX_SCAN_SIZE` (256 MiB, defined in `protocol.h`) are rejected by the driver and by the C# client before any memory access.
+- `ReadDriverOperationReadWithProtect = 7` currently behaves exactly like a plain `Read`: the implementation does not change page protections and never populates `originalProtection`.
 - `Flags` bit `0` enables silent mode, suppressing driver status logging for that request.
 
 ## Build Outputs
