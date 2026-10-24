@@ -105,7 +105,9 @@ static NTSTATUS DispatchReadDriverOperation(
             &matchedAddress,
             silentMode);
 
-        if (responseBuffer != NULL) {
+        /* Only report a matched address when the scan actually succeeded;
+           failure paths must not carry Information (bytesReturned stays 0). */
+        if (NT_SUCCESS(status) && responseBuffer != NULL) {
             RtlCopyMemory(responseBuffer, &matchedAddress, sizeof(ULONGLONG));
             *bytesReturned = sizeof(ULONGLONG);
         }

@@ -13,6 +13,11 @@
 
 #define READDRIVER_SCAN_BUFFER_SIZE 4096
 
+/* Virtual page size used by the scan skip heuristic. */
+#ifndef READDRIVER_PAGE_SIZE
+#define READDRIVER_PAGE_SIZE 0x1000
+#endif
+
 /* Freeze timer fires ~10 times/second (100 ms interval). */
 #define READDRIVER_FREEZE_INTERVAL_MS 100
 
@@ -330,6 +335,21 @@ static BOOLEAN FindPatternOffset(
     return FALSE;
 }
 
+static SIZE_T AlignUpSize(_In_ SIZE_T value, _In_ SIZE_T alignment)
+{
+    return (value + alignment - 1) & ~(alignment - 1);
+}
+
+/* One past the page containing the given byte, always strictly greater
+   than the byte itself (page-aligned inputs do not get stuck). */
+static ULONG_PTR NextPageAfterByte(_In_ ULONG_PTR byteAddress)
+{
+    if ((byteAddress % READDRIVER_PAGE_SIZE) == 0) {
+        return byteAddress + READDRIVER_PAGE_SIZE;
+    }
+    return AlignUpSize(byteAddress, READDRIVER_PAGE_SIZE);
+}
+
 NTSTATUS ScanProcessMemory(
     _In_ HANDLE processId,
     _In_ PVOID startAddress,
@@ -342,8 +362,7 @@ NTSTATUS ScanProcessMemory(
 {
     PEPROCESS process;
     UCHAR* scanBuffer = NULL;
-    SIZE_T page;
-    SIZE_T bytesCopied = 0;
+    SIZE_T covered;
     NTSTATUS status;
 
     if (startAddress == NULL || pattern == NULL || patternSize == 0 || size == 0 || matchedAddress == NULL) {
@@ -364,34 +383,33 @@ NTSTATUS ScanProcessMemory(
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
- page = 0;
-    status = STATUS_NOT_FOUND;
+    /* Watermark walk: 'covered' is the absolute scan offset confirmed
+       mapped-and-searched. Each chunk restarts with an overlap of
+       patternSize-1 so a match straddling a chunk boundary is not missed.
+       Every branch below advances 'covered', so the loop always terminates. */
+    covered = 0;
 
-    while (page < size) {
-        SIZE_T chunkBase = page;
-        SIZE_T copySize;
-        SIZE_T stepSize = size - page;
-        SIZE_T matchedOffset = 0;
+    while (covered < size) {
         SIZE_T overlap = 0;
+        SIZE_T chunkBase;
+        SIZE_T copySize;
+        SIZE_T searchedEnd;
+        SIZE_T bytesCopied = 0;
+        SIZE_T matchedOffset = 0;
 
-        if (stepSize > READDRIVER_SCAN_BUFFER_SIZE) {
-            stepSize = READDRIVER_SCAN_BUFFER_SIZE;
-        }
-
-        if (page > 0 && patternSize > 1) {
+        if (patternSize > 1) {
             overlap = patternSize - 1;
-            if (overlap > page) {
-                overlap = page;
+            if (overlap > covered) {
+                overlap = covered;
             }
-            chunkBase -= overlap;
         }
+        chunkBase = covered - overlap;
 
         copySize = size - chunkBase;
         if (copySize > READDRIVER_SCAN_BUFFER_SIZE) {
             copySize = READDRIVER_SCAN_BUFFER_SIZE;
         }
 
-        bytesCopied = 0;
         __try {
             status = MmCopyVirtualMemory(
                 process,
@@ -403,34 +421,49 @@ NTSTATUS ScanProcessMemory(
                 &bytesCopied);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             status = GetExceptionCode();
-            break;
         }
 
-        if (!NT_SUCCESS(status)) {
-            break;
-        }
-
-        if (bytesCopied < patternSize) {
-            page += (copySize > bytesCopied) ? bytesCopied : 1;
+        if (!NT_SUCCESS(status) || bytesCopied == 0) {
+            /* First byte of the chunk is unreadable (unmapped page).
+               Jump past the page that contains it and retry. */
+            SIZE_T nextAbs = NextPageAfterByte((ULONG_PTR)startAddress + chunkBase);
+            covered = (nextAbs <= (ULONG_PTR)startAddress + covered)
+                ? covered + 1
+                : nextAbs - (ULONG_PTR)startAddress;
             continue;
         }
 
         if (FindPatternOffset(scanBuffer, bytesCopied, pattern, patternSize, &matchedOffset)) {
             *matchedAddress = (ULONGLONG)((ULONG_PTR)startAddress + chunkBase + matchedOffset);
-            status = STATUS_SUCCESS;
             ExFreePoolWithTag(scanBuffer, 'ncsR');
             ObDereferenceObject(process);
-            LogMemoryOpStatus(L"ScanProcessMemory", status, L"pattern matched", silentMode);
-            return status;
+            LogMemoryOpStatus(L"ScanProcessMemory", STATUS_SUCCESS, L"pattern matched", silentMode);
+            return STATUS_SUCCESS;
         }
 
-        page += stepSize;
+        /* Bytes [chunkBase, chunkBase+bytesCopied) are mapped and searched.
+           A truncated read means the page after searchedEnd is not mapped:
+           skip it, keeping the pattern overlap for the next chunk. */
+        searchedEnd = chunkBase + bytesCopied;
+        if (bytesCopied < copySize) {
+            SIZE_T nextAbs = NextPageAfterByte((ULONG_PTR)startAddress + searchedEnd);
+            if (nextAbs > (ULONG_PTR)startAddress) {
+                SIZE_T skip = nextAbs - (ULONG_PTR)startAddress;
+                if (skip > searchedEnd) {
+                    searchedEnd = skip;
+                }
+            }
+        }
+        if (searchedEnd <= covered) {
+            searchedEnd = covered + 1;
+        }
+        covered = searchedEnd;
     }
 
     ExFreePoolWithTag(scanBuffer, 'ncsR');
     ObDereferenceObject(process);
-    LogMemoryOpStatus(L"ScanProcessMemory", status, L"pattern not found", silentMode);
-    return status;
+    LogMemoryOpStatus(L"ScanProcessMemory", STATUS_NOT_FOUND, L"pattern not found", silentMode);
+    return STATUS_NOT_FOUND;
 }
 
 NTSTATUS BatchReadProcessMemory(
