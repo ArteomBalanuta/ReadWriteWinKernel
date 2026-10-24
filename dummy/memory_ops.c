@@ -369,6 +369,10 @@ NTSTATUS ScanProcessMemory(
         return STATUS_INVALID_PARAMETER;
     }
 
+    if (size > READDRIVER_MAX_SCAN_SIZE) {
+        return STATUS_INVALID_PARAMETER;
+    }
+
     *matchedAddress = 0;
 
     status = PsLookupProcessByProcessId(processId, &process);

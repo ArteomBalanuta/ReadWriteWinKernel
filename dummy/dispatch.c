@@ -94,6 +94,10 @@ static NTSTATUS DispatchReadDriverOperation(
             return STATUS_INVALID_PARAMETER;
         }
 
+        if ((SIZE_T)local.TargetProcessId > READDRIVER_MAX_SCAN_SIZE) {
+            return STATUS_INVALID_PARAMETER;
+        }
+
         RtlCopyMemory(pattern, &local.TargetAddress, patternSize);
 
         NTSTATUS status = ScanProcessMemory(
@@ -256,6 +260,11 @@ static NTSTATUS DispatchReadDriverOperation(
                 local.SourceAddress,
                 writeSize);
             if (!NT_SUCCESS(status)) {
+                /* Roll back slots armed before the failure so a failed
+                   multi-address request does not leave partial freezes. */
+                for (ULONG j = 0; j < i; ++j) {
+                    (VOID)ClearFreezeSlot((HANDLE)local.SourceProcessId, addresses[j]);
+                }
                 return status;
             }
         }
