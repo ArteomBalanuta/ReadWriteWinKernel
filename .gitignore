@@ -41,3 +41,9 @@ tmp_wdk_vsix/
 vm_extract/
 _inspect_wdk_build_zip/
 _inspect_wdk_zip/
+
+# Agent scratch directories and generated test caches
+.bug-hunter/
+.qwen/
+**/.qwen/
+client.Tests/obj/
