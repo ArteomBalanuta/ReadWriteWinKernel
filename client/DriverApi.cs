@@ -83,6 +83,9 @@ internal static class DriverApi
     private const uint ReadDriverIoctlRequest =
         (FileDeviceUnknown << 16) | (FileSpecialAccess << 14) | (ReadDriverIoctlCode << 2) | MethodBuffered;
 
+    // Mirrors READDRIVER_MAX_SCAN_SIZE in common/protocol.h (256 MiB).
+    private const ulong MaxScanSize = 256UL * 1024 * 1024;
+
     private const uint GenericRead = 0x80000000;
     private const uint GenericWrite = 0x40000000;
     private const uint FileShareRead = 0x00000001;
@@ -159,33 +162,46 @@ internal static class DriverApi
         return Array.Empty<byte>();
     }
 
-    internal static ulong ScanProcess(ulong pid, ulong startAddress, ulong size, byte[] pattern)
+    internal static ulong ScanProcess(ulong pid, ulong startAddress, ulong scanSize, byte[] pattern, out string? error)
     {
+        error = null;
+
+        if (pattern.Length == 0 || pattern.Length > 8)
+        {
+            error = "scan pattern must contain 1-8 bytes";
+            return 0;
+        }
+
+        if (scanSize == 0 || scanSize > MaxScanSize)
+        {
+            error = $"scan size must be between 1 and {MaxScanSize} bytes";
+            return 0;
+        }
+
         var request = new ReadDriverRequest
         {
             SourceProcessId = pid,
             SourceAddress = startAddress,
-            TargetProcessId = size,
+            TargetProcessId = scanSize,
             Size = (ulong)pattern.Length,
             Operation = (ulong)ReadDriverOperation.Scan,
             Flags = ReadDriverFlags.Silent
         };
 
-        if (pattern.Length > 0)
+        request.TargetAddress = pattern[0];
+        for (int i = 1; i < pattern.Length; i++)
         {
-            request.TargetAddress = pattern[0];
-            for (int i = 1; i < pattern.Length && i < 8; i++)
-            {
-                request.TargetAddress |= ((ulong)pattern[i]) << (i * 8);
-            }
+            request.TargetAddress |= ((ulong)pattern[i]) << (i * 8);
         }
 
-        if (SendDriverRequest(request, out var resp, out var bytesReturned, out _))
+        if (!SendDriverRequest(request, out var resp, out var bytesReturned, out error))
         {
-            if (bytesReturned >= sizeof(ulong))
-            {
-                return resp.GetResponseAddress();
-            }
+            return 0;
+        }
+
+        if (bytesReturned >= sizeof(ulong))
+        {
+            return resp.GetResponseAddress();
         }
         return 0;
     }

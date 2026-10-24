@@ -164,6 +164,37 @@ public class UnitTest1
         Assert.Equal("notepad (1234)", displayName);
     }
 
+    [Fact]
+    public void Scan_helper_rejects_bad_pattern_and_oversized_scan()
+    {
+        AssertScanRejected(6512UL, 0x1000UL, 64UL, [], "scan pattern");
+        AssertScanRejected(6512UL, 0x1000UL, 64UL, [0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90], "scan pattern");
+        AssertScanRejected(6512UL, 0x1000UL, (1UL << 28) + 1, [0x90], "scan size");
+    }
+
+    private static void AssertScanRejected(
+        ulong processId,
+        ulong startAddress,
+        ulong scanSize,
+        byte[] pattern,
+        string expectedFragment)
+    {
+        Type driverApi = LoadClientAssembly().GetType("DriverApi", throwOnError: true)!;
+        MethodInfo? method = driverApi.GetMethod(
+            "ScanProcess",
+            BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+
+        Assert.NotNull(method);
+
+        object?[] arguments = [processId, startAddress, scanSize, pattern, null];
+        ulong result = (ulong)method!.Invoke(null, arguments)!;
+
+        Assert.Equal(0UL, result);
+        string? error = arguments[4] as string;
+        Assert.False(string.IsNullOrWhiteSpace(error));
+        Assert.True(error!.Contains(expectedFragment));
+    }
+
     private static void AssertFreezeRequestRejected(
         ulong processId,
         ulong value,
